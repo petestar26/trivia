@@ -2,8 +2,17 @@ import { prisma } from '@socialplay/database';
 import { ETB_REFERENCE_SOURCE, ETB_REFRESH_MS, fetchEtbReference } from './etb-reference.js';
 import { parseUsdPolicy } from './usd-pricing.js';
 
+/** Only our own fixed messages reach the log; database and network errors may carry details. */
+function failureReason(error: unknown) {
+  if (error instanceof Error) {
+    if (error.name === 'TimeoutError') return 'ETB reference request timed out';
+    if (error.message.startsWith('ETB ')) return error.message;
+  }
+  return 'ETB reference refresh failed unexpectedly';
+}
+
 /** One persistent lease across replicas and restarts: at most 96 requests/day. */
-export async function refreshEtbRate() {
+export async function refreshEtbRate(report: (reason: string) => void = () => {}) {
   const lease = await prisma.$queryRaw<{ id: boolean }[]>`
     UPDATE etb_reference_refresh SET "lastAttemptAt"=now()
     WHERE id=true AND ("lastAttemptAt" IS NULL OR "lastAttemptAt"<=now()-interval '15 minutes') RETURNING id`;
@@ -42,7 +51,8 @@ export async function refreshEtbRate() {
       await tx.country.update({ where: { id: country.id }, data: { usdPricingEnabled: true } });
       await tx.$executeRaw`UPDATE etb_reference_refresh SET status='READY',"lastSuccessAt"=now() WHERE id=true`;
     });
-  } catch {
+  } catch (error) {
+    report(failureReason(error));
     await prisma.$executeRaw`UPDATE etb_reference_refresh SET status='UNAVAILABLE' WHERE id=true`;
     // An outage cannot extend an old quote or create a fallback rate.
   }
@@ -66,12 +76,12 @@ export async function etbRateView() {
   }
 }
 
-export function startEtbRateRefresh(onError: () => void) {
+export function startEtbRateRefresh(onError: (reason?: string) => void) {
   let stopped = false;
   const active = new Set<Promise<void>>();
   const refresh = () => {
     if (stopped) return;
-    const work = refreshEtbRate().catch(onError);
+    const work = refreshEtbRate(onError).catch(() => onError());
     active.add(work);
     void work.then(() => active.delete(work), () => active.delete(work));
   };

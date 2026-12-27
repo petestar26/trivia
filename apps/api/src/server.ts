@@ -342,8 +342,8 @@ async function start(): Promise<void> {
     stopBackground.push(startPaymentMaintenance(() =>
       app.log.warn('Payment deadline checks need attention; held funds remain protected')
     ));
-    stopBackground.push(startEtbRateRefresh(() =>
-      app.log.warn('ETB reference refresh is unavailable')
+    stopBackground.push(startEtbRateRefresh((reason) =>
+      app.log.warn({ reason }, 'ETB reference refresh is unavailable')
     ));
     if (process.env.SALEM_MONITOR_ENABLED === 'true') {
       stopBackground.push(startOperationsMonitor(prisma, app));

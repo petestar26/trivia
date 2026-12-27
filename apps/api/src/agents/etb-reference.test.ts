@@ -44,7 +44,7 @@ describe('ETB reference evidence', () => {
         undefined,
         vi.fn().mockResolvedValue(new Response('', { status: 503 }))
       )
-    ).rejects.toThrow();
+    ).rejects.toThrow(/HTTP 503/);
     await expect(
       fetchEtbReference(
         now,
