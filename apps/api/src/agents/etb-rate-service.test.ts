@@ -59,6 +59,21 @@ it('does not create or extend rates when the source fails', async () => {
   expect(m.db.country.update).not.toHaveBeenCalled();
   expect(m.db.$executeRaw.mock.calls[0][0].join('')).toContain("status='UNAVAILABLE'");
 });
+it('reports why a refresh failed without leaking database details', async () => {
+  const report = vi.fn();
+  for (const [error, reason] of [
+    [Error('ETB reference provider is unavailable (HTTP 502)'), /HTTP 502/],
+    [Error('ETB reference movement requires review'), /requires review/],
+    [Error('ETB reference is stale or future-dated'), /stale/],
+    [new DOMException('aborted', 'TimeoutError'), /timed out/],
+    [Error('connect postgres://user:secret@host'), /failed unexpectedly$/],
+  ] as const) {
+    m.fetch.mockRejectedValueOnce(error);
+    await refreshEtbRate(report);
+    expect(report.mock.lastCall?.[0]).toMatch(reason);
+  }
+  expect(m.db.exchangeRateConfig.create).not.toHaveBeenCalled();
+});
 it('returns only fresh native ETB terms and rejects disabled or expired reference data', async () => {
   const pricingPolicy = {
     version: 'ETB_V1',

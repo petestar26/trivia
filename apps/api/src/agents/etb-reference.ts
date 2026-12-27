@@ -65,7 +65,8 @@ export async function fetchEtbReference(
     redirect: 'error',
     signal: AbortSignal.timeout(10_000),
   });
-  if (!response.ok) throw new Error('ETB reference provider is unavailable');
+  if (!response.ok)
+    throw new Error(`ETB reference provider is unavailable (HTTP ${response.status})`);
   const reader = response.body?.getReader();
   if (!reader) throw new Error('ETB reference response is empty');
   let size = 0;
